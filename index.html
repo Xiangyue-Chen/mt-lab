@@ -4,21 +4,22 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="在浏览器本地解析磁性 M–T 文件、检查升降温分段并筛选转变温度候选。实验数据不上传。">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-<title>M–T Lab · 磁性温度扫描分析</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23007379'/%3E%3Cpath d='M7 10L15 10L21 30L34 30' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css">
-<script src="vendor/plotly.min.js" defer></script><script type="module" src="src/app.mjs"></script>
+<title>M–T Lab · 磁性温度扫描分析</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23007379'/%3E%3Cpath d='M7 10L15 10L21 30L34 30' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css?v=1.0.1">
+<script src="vendor/plotly.min.js" defer></script><script type="module" src="src/app.mjs?v=1.0.1"></script>
 </head>
 <body>
 <header><a class="brand" href="./"><span class="brand-mark">M–T</span><span>M–T Lab<small>磁性温度扫描分析</small></span></a><div class="header-meta"><span class="local-pill">● 数据仅在本机处理</span><button id="help-btn" class="quiet">使用说明</button><a class="quiet" id="repo-link" href="https://github.com/Xiangyue-Chen/mt-lab" target="_blank" rel="noopener">GitHub ↗</a></div></header>
 <div class="app-shell"><aside>
  <div class="sidebar-heading"><h2>数据文件</h2><span id="file-count">0</span></div>
- <label id="drop-zone" tabindex="0" role="button" aria-label="选择或拖入 M–T 数据文件"><span class="upload-icon">＋</span><strong>拖入文件，开始分析</strong><span>或点击选择 · 可批量导入</span><small>DAT · CSV · TXT · TSV</small><input id="file-input" type="file" accept=".dat,.csv,.txt,.tsv" multiple hidden></label>
- <button id="demo-btn" class="demo-btn">查看模拟示例 ↗</button>
+ <label id="drop-zone" tabindex="0" role="button" aria-label="选择或拖入 M–T 数据文件"><span class="upload-icon">＋</span><strong>拖入文件，开始分析</strong><span>或点击选择 · 可批量导入</span><small>DAT · CSV · TXT · TSV</small><input id="file-input" type="file" accept=".dat,.csv,.txt,.tsv" multiple hidden disabled></label>
+ <button id="demo-btn" class="demo-btn" disabled>查看模拟示例 ↗</button>
+ <button id="reload-btn" class="demo-btn">重新加载页面</button>
  <div id="file-list" aria-label="已导入文件"></div>
  <div class="sidebar-bottom"><strong>实验文件不会上传</strong><p>无需登录。原始数据保持不变，关闭或刷新页面后清空。</p></div>
 </aside>
 <main>
  <section class="page-heading"><div><p class="eyebrow">MAGNETIZATION · TEMPERATURE</p><h1>让磁性转变清晰可见</h1><p id="filename">导入温度扫描数据，查看曲线和转变候选。</p></div><div class="actions"><button id="export-current" disabled>导出当前报告</button><button id="export-all" class="primary" disabled>批量导出 ZIP</button></div></section>
- <div id="status" role="status" aria-live="polite">支持常见 Quantum Design 文本表头，也可识别带单位的 CSV。</div>
+ <div id="status" role="status" aria-live="polite">正在加载分析组件，完成后即可选择文件…</div>
  <div class="metrics"><div><span>有效数据</span><strong id="metric-n">—</strong><small>完整读取，保留问题行</small></div><div><span>扫描温区</span><strong id="metric-t">—</strong><small>温度单位 K</small></div><div><span>测量磁场</span><strong id="metric-h">—</strong><small>各段单独检查</small></div><div class="accent"><span>主要转变候选</span><strong id="metric-tc">—</strong><small id="metric-range">窗口敏感性另行展示</small></div></div>
  <form id="settings-form" class="settings"><label>样品质量 <span>mg</span><input id="mass" type="number" min="0" step="any" placeholder="未提供"></label><label>平滑窗口 <span>K</span><input id="window" type="number" min="0.01" max="500" step="any" value="8" required></label><label>候选搜索下限 <span>K</span><input id="low" type="number" min="0" step="any" placeholder="全温区"></label><label>上限 <span>K</span><input id="high" type="number" min="0" step="any" placeholder="全温区"></label><button id="apply-btn" type="submit" disabled>确认并应用</button><label class="checkbox"><input id="normalize" type="checkbox" checked>按质量绘图</label><p id="mass-note">质量未知时使用原始磁矩 emu。文件名推测的质量需核实。</p></form>
  <div class="tabs" role="tablist"><button class="active" data-tab="curves" role="tab" aria-selected="true">曲线与导数</button><button data-tab="program" role="tab" aria-selected="false">测量程序</button><button data-tab="results" role="tab" aria-selected="false">分段结果与方法</button><button data-tab="raw" role="tab" aria-selected="false">原始数据</button></div>
@@ -26,7 +27,11 @@
  <section id="panel-program" class="tab-panel" hidden><div class="chart-grid"><article class="chart-card"><div class="chart-title"><h2>温度程序</h2><span>保留采集顺序</span></div><div id="plot-temperature" class="plot"></div></article><article class="chart-card"><div class="chart-title"><h2>磁场检查</h2><span>恒定磁场才筛选候选</span></div><div id="plot-field" class="plot"></div></article></div></section>
  <section id="panel-results" class="tab-panel" hidden><div class="card"><h2>采集段与候选温度</h2><div id="branch-results" class="table-scroll">尚未导入数据。</div><h2>数据检查</h2><div id="issues"></div><details open><summary>方法与适用范围</summary><ol><li>按采集顺序、累计反向 2 K、时间倒退和磁场突变分段；不自动推断 ZFC/FC。</li><li>每段同温度取磁矩中位数，等温步长线性插值，三次 Savitzky–Golay 平滑求导。边界不外推，大温度缺口不跨越。</li><li>筛选负向导数局部极小值；用 0.5、0.75、1、1.5、2 倍平滑窗口检查同一候选。未检出不表示不存在转变。</li><li>不自动删除离群点、不扣背景、不翻转磁矩符号。质量磁化强度 = 磁矩 / (质量 mg ÷ 1000)。</li><li>单点标准误差属于仪器拟合误差，不是重复实验误差，也不是候选温度误差。</li></ol><p>方法背景：<a href="https://doi.org/10.1029/2012GC004440" target="_blank" rel="noopener">Measuring the Curie temperature (2013)</a>。本工具用于探索性分析，温标校准、外场影响和物理机制需要结合实验判断。</p></details></div></section>
  <section id="panel-raw" class="tab-panel" hidden><div class="card"><h2>原始字段</h2><p>预览前 300 行，计算与导出使用完整数据。</p><div id="raw-table" class="table-scroll"></div></div></section>
- <footer>M–T Lab · 纯浏览器分析 · v1.0 <span>支持 64 MiB / 300,000 行以内文本文件</span></footer>
+ <footer>M–T Lab · 纯浏览器分析 · v1.0.1 <span>支持 64 MiB / 300,000 行以内文本文件</span></footer>
 </main></div>
 <dialog id="help-dialog"><button id="close-help" aria-label="关闭说明">×</button><h2>三步开始分析</h2><ol><li>导入一个或多个温度扫描文件。</li><li>核对质量和温区，必要时调整平滑窗口。</li><li>导出 ZIP：报告、曲线、完整数据和分析参数。</li></ol><p>支持 UTF-8、UTF-16 BOM、GB18030，以及逗号、制表符或分号分隔。必需字段是带明确单位的温度和磁矩；不支持二进制 DAT 或 M–H 分析。</p><p>模拟示例由数学函数生成，不是实验结果。所有实验文件都只在当前浏览器内计算，公开仓库仅包含软件代码。</p></dialog>
+<script>
+document.getElementById('reload-btn').onclick=function(){var u=new URL(location.href);u.searchParams.set('v','1.0.1');u.searchParams.set('r',String(Date.now()));location.replace(u.href);};
+setTimeout(function(){if(!window.mtAppReady){var s=document.getElementById('status');s.textContent='分析组件未能加载，请点左侧“重新加载页面”，或用 Ctrl+F5 强制刷新。';s.classList.add('error');}},8000);
+</script>
 </body></html>

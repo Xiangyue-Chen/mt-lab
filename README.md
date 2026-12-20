@@ -49,3 +49,7 @@ npm test
 代码结构：`src/core.mjs` 解析和计算；`src/worker.mjs` 后台线程；`src/app.mjs` 界面；`src/export.mjs` 本地 ZIP/CSV/HTML 导出；`tests/core.test.mjs` 合成数据验证。
 
 第三方：内置 Plotly.js 3.3.0（MIT），见 `vendor/LICENSE-plotly.txt`。它只用于本地图表渲染。
+
+## 1.0.1 文件读取修复
+
+文件先在主页面通过 FileReader 读取为字节，再传入计算线程；线程被阻止、加载失败或超时时自动使用本地兼容模式。页面显示读取和分析状态，组件未加载时显示重载提示。所有处理仍在浏览器本地完成。

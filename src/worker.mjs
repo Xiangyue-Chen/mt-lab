@@ -1,2 +1,3 @@
-import {readFile,analyze,defaults,demo} from './core.mjs';
-self.onmessage=async({data:job})=>{try{let data,settings=job.settings??defaults();if(job.kind==='file')data=await readFile(job.file);else if(job.kind==='demo')data=demo();else data=job.data;self.postMessage({id:job.id,ok:true,data,settings,branches:analyze(data,settings)});}catch(error){self.postMessage({id:job.id,ok:false,error:error.message});}};
+import {executeJob} from './compute.mjs?v=1.0.1';
+self.onmessage=async({data:job})=>{try{self.postMessage({id:job.id,ok:true,...await executeJob(job)});}catch(error){self.postMessage({id:job.id,ok:false,error:error.message});}};
+self.postMessage({ready:true});

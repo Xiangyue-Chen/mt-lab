@@ -1,4 +1,4 @@
-export const VERSION='1.0.0';
+export const VERSION='1.0.1';
 const finite=Number.isFinite;
 export function median(v){const a=v.filter(finite).sort((a,b)=>a-b);return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:NaN;}
 const extent=a=>{let lo=Infinity,hi=-Infinity;for(const v of a)if(finite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}return [lo,hi];};
@@ -53,7 +53,8 @@ export function parseText(text,name='data.dat',encoding='utf-8'){
  return {name,encoding,headers,records,arrays,mapping,issues,warnings,mass:mass>0?mass:null,massSource:mass>0?'文件名推测（未确认）':'未提供',headerLine:at+1,separator:sep,dc:!ac,sha256:null};
 }
 
-export async function readFile(file){if(file.size>64*1024*1024)throw Error('单文件超过 64 MiB');const buffer=await file.arrayBuffer();const d=decode(buffer);const data=parseText(d.text,file.name,d.encoding);if(globalThis.crypto?.subtle){data.sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(v=>v.toString(16).padStart(2,'0')).join('');}return data;}
+export async function readBuffer(buffer,name){if(buffer.byteLength>64*1024*1024)throw Error('单文件超过 64 MiB');const d=decode(buffer);const data=parseText(d.text,name,d.encoding);if(globalThis.crypto?.subtle){data.sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(v=>v.toString(16).padStart(2,'0')).join('');}return data;}
+export async function readFile(file){if(file.size>64*1024*1024)throw Error('单文件超过 64 MiB');return readBuffer(await file.arrayBuffer(),file.name);}
 
 export function validate(s){if(!finite(s.window)||s.window<=0||s.window>500)throw Error('平滑窗口应大于 0 且不超过 500 K');for(const v of [s.low,s.high])if(v!==null&&(!finite(v)||v<=0))throw Error('搜索温度应为正数 K，或留空');if(s.low!==null&&s.high!==null&&s.low>=s.high)throw Error('温度下限必须小于上限');return s;}
 export const defaults=()=>({window:8,low:null,high:null,reversal:2,threshold:.1});

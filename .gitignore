@@ -1,0 +1,13 @@
+node_modules/
+__pycache__/
+*.dat
+*.csv
+*.xlsx
+*.exe
+*.zip
+*.log
+test-results/
+playwright-report/
+.playwright-cli/
+output/
+.DS_Store

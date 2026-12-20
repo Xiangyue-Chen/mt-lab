@@ -1,0 +1,1 @@
+{"name":"mt-lab","version":"1.0.0","private":true,"type":"module","description":"Browser-local M-T magnetometry analysis","scripts":{"test":"node --test tests/core.test.mjs","start":"python -m http.server 8765"}}

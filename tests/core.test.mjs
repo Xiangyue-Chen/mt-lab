@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseText,analyze,defaults,decode,curve,demo,validate} from '../src/core.mjs';
+import {filesFor,zip} from '../src/export.mjs';
+function sample({t=Array.from({length:1001},(_,i)=>300+i*.3),y,h,sep=',',prefix='',name='test-50mg.dat',headers=['Time Stamp (sec)','Temperature (K)','Magnetic Field (Oe)','Moment (emu)','M. Std. Err. (emu)']}={}){return parseText(prefix+headers.join(sep)+'\n'+t.map((v,i)=>[i*2,v,h?.[i]??500,y?.[i]??1/(1+Math.exp((v-450)/6)),.0001].join(sep)).join('\n'),name);}
+test('known logistic transition',()=>{const d=sample(),b=analyze(d);assert.equal(b.length,1);assert.ok(Math.abs(b[0].peaks[0].temperatureK-450)<.5);assert.equal(b[0].sensitivity.length,5);assert.equal(d.mass,50);});
+test('separate heating and cooling cycles',()=>{const t=Array.from({length:501},(_,i)=>300+i*.6);const b=analyze(sample({t:[...t,...t.toReversed(),...t]}));assert.deepEqual(b.map(v=>v.direction),['升温','降温','升温']);assert.equal(b.reduce((n,v)=>n+v.ids.length,0),1503);});
+test('flat curve has no transition',()=>assert.equal(analyze(sample({y:Array(1001).fill(1)}))[0].peaks.length,0));
+test('linear decrease has no isolated transition',()=>assert.equal(analyze(sample({y:Array.from({length:1001},(_,i)=>1-i/1000)}))[0].peaks.length,0));
+test('small temperature jitter stays in same branch',()=>assert.equal(analyze(sample({t:[...Array.from({length:1001},(_,i)=>300+i*.3),600.01,599.99]})).length,1));
+test('missing measurement retained and split',()=>{const y=Array.from({length:1001},(_,i)=>1/(1+Math.exp((300+i*.3-450)/6)));y[100]='NaN';const d=sample({y});assert.equal(d.records.length,1001);assert.equal(d.issues.length,1);assert.equal(analyze(d).reduce((n,b)=>n+b.ids.length,0),1000);});
+test('field step makes separate segments',()=>assert.equal(analyze(sample({h:Array.from({length:1001},(_,i)=>i<500?500:1000)})).length,2));
+test('changing field disables screening',()=>assert.equal(analyze(sample({h:Array.from({length:1001},(_,i)=>i*.5)}))[0].peaks.length,0));
+test('search window cannot invent transition',()=>assert.equal(analyze(sample(),{...defaults(),low:500,high:550})[0].peaks.length,0));
+test('partial boundary transition not accepted',()=>assert.equal(analyze(sample({t:Array.from({length:501},(_,i)=>300+i*151/500)}))[0].peaks.length,0));
+test('QD preamble and semicolon delimiter',()=>{const d=sample({prefix:'[Header]\nINFO,test,SAMPLE\n[Data]\n',sep:';'});assert.equal(d.headerLine,4);assert.ok(analyze(d)[0].peaks.length);});
+test('duplicated temperatures remain finite',()=>assert.ok(Math.abs(analyze(sample({t:Array.from({length:501},(_,i)=>300+i*.6).flatMap(t=>[t,t])}))[0].peaks[0].temperatureK-450)<1));
+test('unknown units rejected',()=>assert.throws(()=>sample({headers:['Time (s)','Temperature (unknown)','Magnetic Field (Oe)','Moment (emu)','M. Std. Err. (emu)']})));
+test('invalid ranges rejected',()=>assert.throws(()=>validate({...defaults(),low:600,high:300})));
+test('nonrectangular extra fields rejected',()=>assert.throws(()=>parseText('Temperature (K),Moment (emu)\n300,1,2')));
+test('nonzero ambiguous frequency disables DC',()=>{const d=sample({headers:['Time (s)','Temperature (K)','Magnetic Field (Oe)','Moment (emu)','Frequency (Hz)']});assert.equal(d.dc,false);assert.equal(analyze(d)[0].peaks.length,0);});
+test('synthetic data labelled and export keeps all rows',async()=>{const d=demo(),r={data:d,branches:analyze(d),settings:defaults()},f=filesFor(r);assert.equal(d.synthetic,true);assert.equal(f['标准化数据.csv'].split('\r\n').length,1202);const b=zip(f);assert.ok(b.size>100);const a=new Uint8Array(await b.arrayBuffer());assert.deepEqual([...a.slice(0,4)],[80,75,3,4]);});
+test('UTF16 BOM decoded',()=>{const a=new Uint16Array([0xfeff,65,66]);assert.equal(decode(a.buffer).text,'AB');});
+test('large temperature gap remains blank',()=>{const d=sample({t:[...Array.from({length:501},(_,i)=>300+i*.24),...Array.from({length:501},(_,i)=>480+i*.24)]}),b=analyze(d)[0];assert.equal(b.peaks.length,0);assert.ok(b.derivative.filter((_,i)=>b.grid[i]>425&&b.grid[i]<475).every(v=>!Number.isFinite(v)));});
